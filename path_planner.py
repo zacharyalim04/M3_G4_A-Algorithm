@@ -6,6 +6,8 @@ from PIL import Image, ImageTk
 
 from bsTree import *
 from Path import *
+import heapq
+import math
 # from Queue import Queue
 
 
@@ -96,15 +98,96 @@ class path_planner:
 	def plan_path(self):
 
 		# The major program you are going to write!
+		
 		# The following simply demo that how you can add pose to path
 		self.path.clear_path()
 
-		points = bresenham(self.start_state_map.map_i,self.start_state_map.map_j,self.goal_state_map.map_i,self.goal_state_map.map_j)
-	
+		# Create full-size grid maps
+		distance_map = np.full((self.map_width, self.map_height), np.inf)
+		came_from = np.full((self.map_width, self.map_height, 2), -1, dtype=int)
+		visited = np.zeros((self.map_width, self.map_height), dtype=bool)
+
+		start = (self.start_state_map.map_i, self.start_state_map.map_j)
+		goal = (self.goal_state_map.map_i, self.goal_state_map.map_j)
+
+		# Create open queue with only the start point
+		h = math.hypot(goal[0] - start[0], goal[1] - start[1])
+		heapq.heappush([], (h, start))
+		open_list = [(h, start)]
+
+		# Set the starting distance to 0
+		distance_map[start] = 0
+
+		# 4-connected neighbor moves
+		neighbors = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+
+		# A* Algorithm
+		while open_list:
+			_, current = heapq.heappop(open_list)
+			i, j = current
+
+			if visited[i, j]:
+				continue
+			visited[i, j] = True
+
+			# Goal check
+			if (i, j) == goal:
+				break
+
+			for di, dj in neighbors:
+				ni, nj = i + di, j + dj
+
+				# Skip out-of-bounds
+				if ni < 0 or ni >= self.map_width or nj < 0 or nj >= self.map_height:
+					continue
+
+				# Skip obstacles
+				if hasattr(self.costmap, 'map') and self.costmap.map[ni][nj] > 0:
+					continue
+
+				# Calculate cost of each point
+				new_cost = distance_map[i, j] + 1
+
+				# If new path is better, record it
+				if new_cost < distance_map[ni, nj]:
+					distance_map[ni, nj] = new_cost
+					came_from[ni, nj] = [i, j]
+					h = math.hypot(goal[0] - ni, goal[1] - nj)
+					f = new_cost + h
+					heapq.heappush(open_list, (f, (ni, nj)))
+
+		# Create A* path - Work backwards from Goal to Start
+		path_points = []
+		node = goal
+		while not (node[0] == -1 and node[1] == -1):
+			path_points.append(node)
+			parent_i, parent_j = came_from[node]
+			node = (parent_i, parent_j)
+			if (parent_i, parent_j) == (start[0], start[1]):
+				path_points.append(start)
+				break
+
+		path_points.reverse()
+
+		# Add A* path points to Path object
+		for p in path_points:
+			self.path.add_pose(Pose(map_i=p[0], map_j=p[1], theta=0))
+
+		print("A* path planning complete. Path length:", len(path_points))
+		
+		# --- Original Bresenham demo below (unchanged) ---
+		points = bresenham(
+			self.start_state_map.map_i,
+			self.start_state_map.map_j,
+			self.goal_state_map.map_i,
+			self.goal_state_map.map_j
+		)
+
 		for p in points:
-			self.path.add_pose(Pose(map_i=p[0],map_j=p[1],theta=0)) #theta is wrong
+			self.path.add_pose(Pose(map_i=p[0], map_j=p[1], theta=0))  # theta is wrong
 			
-		self.path.save_path(file_name="Log\path.csv")
+		self.path.save_path(file_name="Log\\path.csv")
+		self._show_path()
 
 
 # bresenham algorithm for line generation on grid map

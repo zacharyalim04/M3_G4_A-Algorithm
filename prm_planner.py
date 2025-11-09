@@ -173,7 +173,7 @@ class path_planner:
 			print ("We hit goal!")
 
 		self.path.save_path(file_name="Log\prm_path.csv")
-
+		self._show_path()
 
 # bresenham algorithm for line generation on grid map
 # from http://www.roguebasin.com/index.php?title=Bresenham%27s_Line_Algorithm
